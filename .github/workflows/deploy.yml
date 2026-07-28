@@ -1,0 +1,47 @@
+name: Deploy Cloud Resume
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.5.0
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-central-1
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Plan
+        run: terraform plan
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve
+
+      - name: Sync Frontend to S3
+        run: aws s3 sync frontend/ s3://ayondkhan-resume-website/ --region eu-central-1 --delete
+
+      - name: Invalidate CloudFront Cache
+        run: |
+          DIST_ID=$(terraform output -raw cloudfront_distribution_id 2>/dev/null || echo "E29OKBS73TCCPP")
+          aws cloudfront create-invalidation --distribution-id $DIST_ID --paths "/*"
